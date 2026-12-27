@@ -72,6 +72,10 @@
               {% if not report.categories %}
               <p style="font-size:13px;color:#6E6B65;margin:0;">No spending recorded in this period.</p>
               {% else %}
+              {% if pie_img_src %}
+              <img src="{{ pie_img_src }}" alt="Spending by category pie chart" width="536"
+                   style="width:100%;max-width:536px;height:auto;display:block;margin:0 0 18px 0;border-radius:12px;border:1px solid #ECE9E2;">
+              {% endif %}
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:12px;">
                 <thead>
                   <tr style="border-bottom:1px solid #E8E5DE;color:#9C9891;text-align:left;font-size:11px;">

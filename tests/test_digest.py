@@ -137,8 +137,9 @@ def test_digest_dry_run_cid_chart_and_idempotency(
     assert len(fake_email.sent_messages) == 1
     sent_msg = fake_email.sent_messages[0]
     assert "cid:tfsa_fhsa_chart" in sent_msg.html_body
-    assert len(sent_msg.inline_images) == 1
-    assert sent_msg.inline_images[0].content_id == "tfsa_fhsa_chart"
+    assert len(sent_msg.inline_images) == 2
+    assert {i.content_id for i in sent_msg.inline_images} == {"tfsa_fhsa_chart", "category_pie"}
+    assert "cid:category_pie" in sent_msg.html_body
     assert sent_msg.inline_images[0].content_bytes[:8] == b"\x89PNG\r\n\x1a\n"
 
     # 3. Duplicate send for the exact same window is skipped

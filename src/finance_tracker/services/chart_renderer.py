@@ -10,7 +10,9 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont
 
 from finance_tracker.money import format_cad
+from finance_tracker.services.categorization import category_tone
 from finance_tracker.services.investments import RegisteredPortfolioReport
+from finance_tracker.services.reporting import CategoryBreakdownItem
 
 
 def _load_font(size: int) -> Any:
@@ -189,6 +191,84 @@ def render_tfsa_fhsa_chart_png(
         lx += item_w
 
     final = img.convert("RGB").resize((1120, 560), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    final.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+_TONE_HEX: dict[str, str] = {
+    "emerald": "#1F9D68",
+    "amber": "#D98A12",
+    "sky": "#1A88C9",
+    "indigo": "#5561D6",
+    "teal": "#1D9B93",
+    "rose": "#D64572",
+    "violet": "#7E55D9",
+    "purple": "#A543CC",
+    "pink": "#D4479B",
+    "red": "#D14B3F",
+    "cyan": "#189CB2",
+    "blue": "#3B73DA",
+    "orange": "#DB6F21",
+    "mint": "#1BA378",
+    "stone": "#8C877E",
+}
+_MAX_PIE_SLICES = 7
+
+
+def render_category_pie_png(categories: list[CategoryBreakdownItem]) -> bytes | None:
+    """Render a donut chart of positive category spending; None when nothing to show."""
+    slices = [(c.label, c.amount_cents, category_tone(c.category)) for c in categories]
+    slices = [s for s in slices if s[1] > 0]
+    if not slices:
+        return None
+    slices.sort(key=lambda s: s[1], reverse=True)
+    if len(slices) > _MAX_PIE_SLICES:
+        rest = sum(s[1] for s in slices[_MAX_PIE_SLICES - 1 :])
+        slices = [*slices[: _MAX_PIE_SLICES - 1], ("Other", rest, "stone")]
+    total = sum(s[1] for s in slices)
+
+    width, height = 1680, 640
+    img = Image.new("RGB", (width, height), "#FFFFFF")
+    draw = ImageDraw.Draw(img)
+    font_row = _load_font(26)
+    font_small = _load_font(22)
+    font_total = _load_font(40)
+
+    cx, cy, radius = 340, 320, 250
+    box = [cx - radius, cy - radius, cx + radius, cy + radius]
+    start = -90.0
+    for _label, cents, tone in slices:
+        sweep = 360.0 * cents / total
+        draw.pieslice(box, start, start + sweep, fill=_TONE_HEX.get(tone, "#8C877E"))
+        start += sweep
+    if len(slices) > 1:
+        start = -90.0
+        for _label, cents, _tone in slices:
+            draw.pieslice(box, start, start + 0.01, fill="#FFFFFF", outline="#FFFFFF", width=3)
+            start += 360.0 * cents / total
+    hole = int(radius * 0.62)
+    draw.ellipse([cx - hole, cy - hole, cx + hole, cy + hole], fill="#FFFFFF")
+
+    total_label = format_cad(total)
+    tb = draw.textbbox((0, 0), total_label, font=font_total)
+    draw.text((cx - (tb[2] - tb[0]) / 2, cy - 36), total_label, fill="#1F1E1D", font=font_total)
+    sb = draw.textbbox((0, 0), "spent", font=font_small)
+    draw.text((cx - (sb[2] - sb[0]) / 2, cy + 20), "spent", fill="#6E6B65", font=font_small)
+
+    legend_x, row_h = 720, 74
+    legend_y = max(40, cy - (len(slices) * row_h) // 2)
+    for i, (label, cents, tone) in enumerate(slices):
+        y = legend_y + i * row_h
+        draw.ellipse([legend_x, y + 8, legend_x + 26, y + 34], fill=_TONE_HEX.get(tone, "#8C877E"))
+        draw.text((legend_x + 46, y), label, fill="#1F1E1D", font=font_row)
+        pct = f"{cents * 100 / total:.1f}%"
+        amount = format_cad(cents)
+        ab = draw.textbbox((0, 0), amount, font=font_row)
+        draw.text((width - 56 - (ab[2] - ab[0]), y), amount, fill="#1F1E1D", font=font_row)
+        draw.text((legend_x + 46, y + 32), pct, fill="#6E6B65", font=font_small)
+
+    final = img.resize((1120, 427), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     final.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

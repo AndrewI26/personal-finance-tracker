@@ -19,7 +19,10 @@ from finance_tracker.integrations.email_sender import (
     InlineImageAttachment,
 )
 from finance_tracker.money import format_cad
-from finance_tracker.services.chart_renderer import render_tfsa_fhsa_chart_png
+from finance_tracker.services.chart_renderer import (
+    render_category_pie_png,
+    render_tfsa_fhsa_chart_png,
+)
 from finance_tracker.services.investments import (
     InvestmentAnalyticsService,
     RegisteredPortfolioReport,
@@ -28,6 +31,7 @@ from finance_tracker.services.reporting import ReportingService, SpendingReport
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "web" / "templates"
 _CHART_CONTENT_ID = "tfsa_fhsa_chart"
+_PIE_CONTENT_ID = "category_pie"
 
 
 def _create_template_env() -> Environment:
@@ -73,10 +77,9 @@ class DigestService:
 
     def render_digest(self, session: Session, period_start: date, period_end: date) -> DigestResult:
         """Render the HTML and plain-text digest with inline data-URI chart for preview."""
-        report, portfolio, chart_png = self._build_data(session, period_start, period_end)
-        chart_src = self._data_uri(chart_png) if chart_png is not None else None
+        report, portfolio, charts = self._build_data(session, period_start, period_end)
         subject, html_body, text_body = self._render_templates(
-            report, portfolio, chart_img_src=chart_src
+            report, portfolio, self._data_uris(charts)
         )
         return DigestResult(
             period_start=period_start,
@@ -100,12 +103,11 @@ class DigestService:
     ) -> DigestResult:
         """Render and send a bi-weekly digest email with idempotency protection."""
         target = recipient or self._settings.email_to or "preview@localhost"
-        report, portfolio, chart_png = self._build_data(session, period_start, period_end)
+        report, portfolio, charts = self._build_data(session, period_start, period_end)
 
         if dry_run:
-            preview_src = self._data_uri(chart_png) if chart_png is not None else None
             subject, html_body, text_body = self._render_templates(
-                report, portfolio, chart_img_src=preview_src
+                report, portfolio, self._data_uris(charts)
             )
             return DigestResult(
                 period_start=period_start,
@@ -119,9 +121,8 @@ class DigestService:
             )
 
         if not force and self._already_sent(session, period_start, period_end, target):
-            preview_src = self._data_uri(chart_png) if chart_png is not None else None
             subject, html_body, text_body = self._render_templates(
-                report, portfolio, chart_img_src=preview_src
+                report, portfolio, self._data_uris(charts)
             )
             return DigestResult(
                 period_start=period_start,
@@ -135,21 +136,17 @@ class DigestService:
             )
 
         # Render with CID reference for email delivery, and data URI for browser preview
-        inline_images: list[InlineImageAttachment] = []
-        email_chart_src: str | None = None
-        if chart_png is not None:
-            email_chart_src = f"cid:{_CHART_CONTENT_ID}"
-            inline_images.append(
-                InlineImageAttachment(
-                    content_id=_CHART_CONTENT_ID,
-                    filename="tfsa-fhsa-history.png",
-                    content_bytes=chart_png,
-                    mime_type="image/png",
-                )
+        inline_images = [
+            InlineImageAttachment(
+                content_id=cid,
+                filename=f"{cid}.png",
+                content_bytes=png,
+                mime_type="image/png",
             )
-
+            for cid, png in charts.items()
+        ]
         subject, email_html_body, text_body = self._render_templates(
-            report, portfolio, chart_img_src=email_chart_src
+            report, portfolio, {cid: f"cid:{cid}" for cid in charts}
         )
         payload = EmailMessagePayload(
             to=target,
@@ -188,10 +185,7 @@ class DigestService:
         session.commit()
 
         # Return data-URI HTML so web preview after "Send digest" still shows the chart
-        preview_src = self._data_uri(chart_png) if chart_png is not None else None
-        _, preview_html_body, _ = self._render_templates(
-            report, portfolio, chart_img_src=preview_src
-        )
+        _, preview_html_body, _ = self._render_templates(report, portfolio, self._data_uris(charts))
         return DigestResult(
             period_start=period_start,
             period_end=period_end,
@@ -210,18 +204,25 @@ class DigestService:
 
     def _build_data(
         self, session: Session, period_start: date, period_end: date
-    ) -> tuple[SpendingReport, RegisteredPortfolioReport, bytes | None]:
+    ) -> tuple[SpendingReport, RegisteredPortfolioReport, dict[str, bytes]]:
         report = self._reporting.build_spending_report(session, period_start, period_end)
         portfolio = self._investments.build_tfsa_fhsa_summary(session, period_start, period_end)
-        chart_png: bytes | None = None
+        charts: dict[str, bytes] = {}
         if portfolio.has_accounts and len(portfolio.history) >= 2:
-            chart_png = render_tfsa_fhsa_chart_png(portfolio, period_start, period_end)
-        return report, portfolio, chart_png
+            charts[_CHART_CONTENT_ID] = render_tfsa_fhsa_chart_png(
+                portfolio, period_start, period_end
+            )
+        pie_png = render_category_pie_png(report.categories)
+        if pie_png is not None:
+            charts[_PIE_CONTENT_ID] = pie_png
+        return report, portfolio, charts
 
     @staticmethod
-    def _data_uri(png_bytes: bytes) -> str:
-        encoded = base64.b64encode(png_bytes).decode("ascii")
-        return f"data:image/png;base64,{encoded}"
+    def _data_uris(charts: dict[str, bytes]) -> dict[str, str]:
+        return {
+            cid: "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+            for cid, png in charts.items()
+        }
 
     def _already_sent(
         self, session: Session, period_start: date, period_end: date, recipient: str
@@ -240,8 +241,7 @@ class DigestService:
         self,
         report: SpendingReport,
         portfolio: RegisteredPortfolioReport,
-        *,
-        chart_img_src: str | None,
+        chart_srcs: dict[str, str],
     ) -> tuple[str, str, str]:
         base = self._settings.app_base_url.rstrip("/")
         dashboard_url = (
@@ -254,7 +254,8 @@ class DigestService:
         context = {
             "report": report,
             "portfolio": portfolio,
-            "chart_img_src": chart_img_src,
+            "chart_img_src": chart_srcs.get(_CHART_CONTENT_ID),
+            "pie_img_src": chart_srcs.get(_PIE_CONTENT_ID),
             "subject": subject,
             "dashboard_url": dashboard_url,
             "investments_url": f"{base}/investments",

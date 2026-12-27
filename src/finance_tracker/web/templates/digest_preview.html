@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Digest · Spend{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-3xl font-semibold tracking-[-0.02em] text-ws-ink">Bi-weekly digest</h1>
+    <p class="text-sm text-ws-muted mt-1">
+      Sending via <span class="font-medium text-ws-dune">{{ email_provider }}</span>
+      {% if email_to %}to <span class="font-medium text-ws-dune">{{ email_to }}</span>{% else %}(recipient not configured){% endif %}
+    </p>
+  </div>
+
+  <form method="post" action="/digest/send-now" class="flex flex-wrap items-center gap-3 text-sm">
+    <input type="hidden" name="period_start" value="{{ digest.period_start.isoformat() }}">
+    <input type="hidden" name="period_end" value="{{ digest.period_end.isoformat() }}">
+    <label class="inline-flex items-center gap-2 text-xs text-ws-muted cursor-pointer">
+      <input type="checkbox" name="force" value="true" class="rounded border-ws-borderStrong text-ws-cta focus:ring-ws-cta/20">
+      <span>Resend if already sent</span>
+    </label>
+    <button type="submit" class="rounded-full bg-ws-cta hover:bg-ws-ctaHover px-5 py-2 text-sm font-medium text-ws-ctaFg transition">
+      Send digest
+    </button>
+  </form>
+</div>
+
+{% if status_message %}
+<div role="status" aria-live="polite" class="mb-6 rounded-2xl border border-ws-gainBorder bg-ws-gainBg px-4 py-3 text-sm text-ws-gain">
+  {{ status_message }}
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 rounded-[20px] overflow-hidden border border-ws-border bg-ws-card">
+    <div class="px-5 py-3 bg-ws-code border-b border-ws-divider text-xs text-ws-muted">
+      Subject: <span class="font-medium text-ws-ink">{{ digest.subject }}</span>
+    </div>
+    <iframe title="Email digest preview" sandbox="" class="w-full h-[740px] bg-[#F7F6F2]" srcdoc="{{ digest.html_body | e }}"></iframe>
+  </div>
+
+  <div class="space-y-6">
+    {% if schedule %}
+    <section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden">
+      <div class="px-5 py-4 border-b border-ws-divider flex items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-ws-ink">Schedule</h2>
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-medium {% if schedule.scheduler_enabled %}bg-ws-gainBg text-ws-gain{% else %}bg-ws-subtle text-ws-muted{% endif %}">
+          {{ 'Active' if schedule.scheduler_enabled else 'Paused' }}
+        </span>
+      </div>
+      <ul class="divide-y divide-ws-divider text-xs">
+        {% for job in schedule.jobs %}
+        <li class="px-5 py-3.5">
+          <p class="font-medium text-ws-ink">{{ job.name }}</p>
+          <p class="text-ws-muted mt-0.5">{{ job.cadence }}</p>
+          <p class="text-ws-faint mt-1 tabular">Next: {{ job.next_run_at.strftime('%a, %b %d · %H:%M %Z') }}</p>
+          {% if job.id == 'biweekly_digest_check' and schedule.upcoming_digests %}
+          <p class="text-ws-faint mt-0.5 tabular">
+            Covers {{ schedule.upcoming_digests[0].period_start.strftime('%b %d') }} – {{ schedule.upcoming_digests[0].period_end.strftime('%b %d') }}
+          </p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden h-fit">
+      <div class="px-5 py-4 border-b border-ws-divider">
+        <h2 class="text-base font-semibold text-ws-ink">Delivery history</h2>
+      </div>
+      {% if not runs %}
+      <div class="p-6 text-sm text-ws-muted">No emails sent yet.</div>
+      {% else %}
+      <ul class="divide-y divide-ws-divider text-xs">
+        {% for run in runs %}
+        <li class="px-5 py-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-ws-ink">{{ run.period_start.strftime('%b %d') }} – {{ run.period_end.strftime('%b %d') }}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium capitalize {% if run.status == 'sent' %}bg-ws-gainBg text-ws-gain{% else %}bg-ws-lossBg text-ws-loss{% endif %}">
+              {{ run.status }}
+            </span>
+          </div>
+          <p class="text-ws-muted mt-1 tabular">{{ run.total_spend_cents | cad }} · {{ run.recipient }}</p>
+          <p class="text-ws-faint mt-0.5 tabular">{{ run.sent_at.strftime('%b %d, %Y · %H:%M UTC') }}</p>
+          {% if run.status == 'failed' and run.error_message %}
+          <p class="text-ws-loss mt-1 break-words">{{ run.error_message }}</p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

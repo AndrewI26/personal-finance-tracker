@@ -1,0 +1,32 @@
+<div class="rounded-[20px] bg-ws-card border border-ws-border">
+  <div class="px-6 py-3.5 border-b border-ws-divider flex items-center justify-between gap-3 text-xs text-ws-muted">
+    <div class="flex items-center gap-3">
+      <span class="tabular">{{ transactions | length }} transaction{{ 's' if transactions | length != 1 else '' }}</span>
+      <span class="text-ws-faint hidden sm:inline">Click a category badge to edit</span>
+    </div>
+    <a href="/transactions/export.csv?start={{ filters.start | urlencode }}&end={{ filters.end | urlencode }}&category={{ filters.category | urlencode }}&search={{ filters.search | urlencode }}{% if filters.account_id %}&account_id={{ filters.account_id }}{% endif %}&include_excluded={{ 'true' if filters.include_excluded else 'false' }}"
+       class="inline-flex items-center justify-center rounded-full bg-ws-bg hover:bg-ws-subtle border border-ws-border px-3 py-1 text-xs font-medium text-ws-dune transition shrink-0">
+      Export CSV
+    </a>
+  </div>
+  {% if not transactions %}
+  <div class="p-12 text-center text-sm text-ws-muted">No transactions match these filters.</div>
+  {% else %}
+  <div class="overflow-x-auto sm:overflow-visible">
+    <table class="w-full text-sm text-left">
+      <thead>
+        <tr class="border-b border-ws-divider text-xs font-medium text-ws-faint">
+          <th scope="col" class="px-6 py-3 font-medium">Merchant</th>
+          <th scope="col" class="px-4 py-3 font-medium">Category</th>
+          <th scope="col" class="px-6 py-3 font-medium text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-ws-divider">
+        {% for tx in transactions %}
+          {% include "partials/transaction_row.html" %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>

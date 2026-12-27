@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}Investments · Spend{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-3xl font-semibold tracking-[-0.02em] text-ws-ink">Investments</h1>
+  <p class="text-sm text-ws-muted mt-1">TFSA &amp; FHSA holdings, performance across timeframes, and asset history.</p>
+</div>
+
+<section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden mb-6">
+  <div class="px-6 sm:px-8 pt-7 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div>
+      <p class="text-sm text-ws-muted">Total value</p>
+      <p class="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-ws-ink tabular mt-1">
+        {{ (portfolio.total_market_value_cents if portfolio.has_accounts else total_value_cents) | cad }}
+      </p>
+      {% if portfolio.has_accounts %}
+      <p class="text-sm mt-2 tabular">
+        <span class="font-medium {% if portfolio.total_unrealized_gain_cents > 0 %}text-ws-gain{% elif portfolio.total_unrealized_gain_cents < 0 %}text-ws-loss{% else %}text-ws-muted{% endif %}">
+          {{ portfolio.total_unrealized_gain_cents | cad(signed=True) }}{% if portfolio.total_unrealized_gain_pct is not none %} ({{ '+' if portfolio.total_unrealized_gain_pct > 0 else '' }}{{ portfolio.total_unrealized_gain_pct }}%){% endif %}
+        </span>
+        <span class="text-ws-faint">all-time return · book value {{ portfolio.total_cost_basis_cents | cad }}</span>
+      </p>
+      {% endif %}
+    </div>
+    {% if not portfolio.has_accounts %}
+    <div>
+      <p class="text-xs text-ws-muted">Book value</p>
+      <p class="text-xl font-semibold text-ws-dune tabular mt-0.5">
+        {{ total_cost_basis_cents | cad if cost_basis_known else '—' }}
+      </p>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if portfolio.has_accounts and portfolio.history | length >= 2 %}
+  <div class="px-4 sm:px-8 pb-6">
+    <div class="relative h-64">
+      <canvas id="portfolioChart" role="img" aria-label="TFSA and FHSA asset history chart"></canvas>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if portfolio.has_accounts and portfolio.combined_periods %}
+  <div class="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-ws-divider border-t border-ws-divider">
+    {% for p in portfolio.combined_periods %}
+    <div class="px-5 py-4">
+      <p class="text-xs text-ws-muted">{{ p.label }}</p>
+      <p class="text-base font-semibold tabular mt-0.5 {% if p.change_cents > 0 %}text-ws-gain{% elif p.change_cents < 0 %}text-ws-loss{% else %}text-ws-ink{% endif %}">
+        {{ p.change_cents | cad(signed=True) }}
+      </p>
+      <p class="text-[11px] text-ws-faint tabular mt-0.5">
+        {% if p.change_pct is not none %}{{ '+' if p.change_pct > 0 else '' }}{{ p.change_pct }}%{% else %}—{% endif %}
+        · mkt {{ p.market_gain_cents | cad(signed=True) }}
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% if portfolio.has_accounts %}
+<div class="space-y-6">
+  {% for acct in portfolio.accounts %}
+  <section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden">
+    <div class="px-6 py-4 border-b border-ws-divider flex items-center justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-ws-ink">{{ acct.account_type }} · {{ acct.account_name }}</h2>
+        <p class="text-xs text-ws-muted mt-0.5 tabular">
+          Unrealized:
+          <span class="{% if acct.unrealized_gain_cents > 0 %}text-ws-gain{% elif acct.unrealized_gain_cents < 0 %}text-ws-loss{% else %}text-ws-muted{% endif %}">
+            {{ acct.unrealized_gain_cents | cad(signed=True) }}{% if acct.unrealized_gain_pct is not none %} ({{ '+' if acct.unrealized_gain_pct > 0 else '' }}{{ acct.unrealized_gain_pct }}%){% endif %}
+          </span>
+          · Book {{ acct.cost_basis_cents | cad }}
+        </p>
+      </div>
+      <span class="text-lg font-semibold text-ws-ink tabular">{{ acct.market_value_cents | cad }}</span>
+    </div>
+    {% if acct.holdings %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead>
+          <tr class="border-b border-ws-divider text-xs font-medium text-ws-faint">
+            <th scope="col" class="px-6 py-3 font-medium">Holding</th>
+            <th scope="col" class="px-4 py-3 font-medium text-right">Units</th>
+            <th scope="col" class="px-4 py-3 font-medium text-right">Book value</th>
+            <th scope="col" class="px-4 py-3 font-medium text-right">Return</th>
+            <th scope="col" class="px-6 py-3 font-medium text-right">Market value</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-ws-divider">
+          {% for h in acct.holdings %}
+          <tr class="hover:bg-ws-bg transition">
+            <td class="px-6 py-4">
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-ws-ink">{{ h.name }}</span>
+                {% if h.ticker %}
+                <span class="px-2 py-0.5 rounded-full bg-ws-subtle text-ws-muted text-[11px] font-medium">{{ h.ticker }}</span>
+                {% endif %}
+              </div>
+            </td>
+            <td class="px-4 py-4 text-right text-ws-dune tabular">{{ h.quantity }}</td>
+            <td class="px-4 py-4 text-right text-ws-muted tabular">{{ h.cost_basis_cents | cad(h.currency) if h.cost_basis_cents is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular text-xs {% if h.gain_cents is not none and h.gain_cents > 0 %}text-ws-gain{% elif h.gain_cents is not none and h.gain_cents < 0 %}text-ws-loss{% else %}text-ws-faint{% endif %}">
+              {% if h.gain_cents is not none %}
+                {{ h.gain_cents | cad(h.currency, signed=True) }}{% if h.gain_pct is not none %} ({{ '+' if h.gain_pct > 0 else '' }}{{ h.gain_pct }}%){% endif %}
+              {% else %}—{% endif %}
+            </td>
+            <td class="px-6 py-4 text-right font-semibold text-ws-ink tabular">{{ h.market_value_cents | cad(h.currency) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="px-6 py-6 text-sm text-ws-muted">No holdings synced yet for this account.</div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden">
+  {% if not holdings %}
+  <div class="p-12 text-center text-sm text-ws-muted">
+    No investment holdings synced yet. Ensure <code class="bg-ws-subtle px-1.5 py-0.5 rounded text-xs text-ws-dune">ENABLE_INVESTMENTS=true</code> and that Investments is enabled for your linked account.
+  </div>
+  {% else %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead>
+        <tr class="border-b border-ws-divider text-xs font-medium text-ws-faint">
+          <th class="px-6 py-3 font-medium">Holding</th>
+          <th class="px-4 py-3 font-medium">Account</th>
+          <th class="px-4 py-3 font-medium text-right">Units</th>
+          <th class="px-4 py-3 font-medium text-right">Book value</th>
+          <th class="px-6 py-3 font-medium text-right">Market value</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-ws-divider">
+        {% for h in holdings %}
+        <tr class="hover:bg-ws-bg transition">
+          <td class="px-6 py-4">
+            <div class="flex items-center gap-2">
+              <span class="font-medium text-ws-ink">{{ h.security_name }}</span>
+              {% if h.ticker_symbol %}
+              <span class="px-2 py-0.5 rounded-full bg-ws-subtle text-ws-muted text-[11px] font-medium">{{ h.ticker_symbol }}</span>
+              {% endif %}
+            </div>
+          </td>
+          <td class="px-4 py-4 text-ws-muted">{{ h.account.name }}</td>
+          <td class="px-4 py-4 text-right text-ws-dune tabular">{{ h.quantity }}</td>
+          <td class="px-4 py-4 text-right text-ws-muted tabular">{{ h.cost_basis_cents | cad(h.currency) if h.cost_basis_cents is not none else '—' }}</td>
+          <td class="px-6 py-4 text-right font-semibold text-ws-ink tabular">{{ h.institution_value_cents | cad(h.currency) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if portfolio.has_accounts and portfolio.history | length >= 2 %}
+<script>
+  const historyPoints = [
+    {% for pt in portfolio.history %}
+    {
+      label: {{ pt.date.strftime('%b %d') | tojson }},
+      total: {{ pt.total_cents | dollars }},
+      tfsa: {{ pt.tfsa_cents | dollars }},
+      fhsa: {{ pt.fhsa_cents | dollars }}
+    },
+    {% endfor %}
+  ];
+
+  function getInvTheme() {
+    const isDark = document.documentElement.classList.contains('dark');
+    const s = getComputedStyle(document.documentElement);
+    return {
+      total: s.getPropertyValue('--ws-cta').trim() || (isDark ? '#F5F3EE' : '#32302F'),
+      totalFill: isDark ? 'rgba(245, 243, 238, 0.08)' : 'rgba(50, 48, 47, 0.06)',
+      tfsa: isDark ? '#3DC084' : '#1F9D68',
+      fhsa: isDark ? '#7482EE' : '#5561D6',
+      tick: s.getPropertyValue('--ws-faint').trim() || (isDark ? '#969188' : '#6E6B65'),
+      grid: s.getPropertyValue('--ws-divider').trim() || (isDark ? '#242320' : '#F0EDE6'),
+      tooltipBg: s.getPropertyValue('--ws-ink').trim() || (isDark ? '#F5F3EE' : '#1F1E1D'),
+      tooltipFg: s.getPropertyValue('--ws-bg').trim() || (isDark ? '#121211' : '#FBFBF9'),
+      tooltipBorder: s.getPropertyValue('--ws-border').trim() || (isDark ? '#2D2B28' : '#E8E5DE'),
+    };
+  }
+
+  const t0 = getInvTheme();
+  const portfolioChart = new Chart(document.getElementById('portfolioChart'), {
+    type: 'line',
+    data: {
+      labels: historyPoints.map(p => p.label),
+      datasets: [
+        {
+          label: 'Total',
+          data: historyPoints.map(p => p.total),
+          borderColor: t0.total,
+          backgroundColor: t0.totalFill,
+          borderWidth: 2.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          fill: true,
+        },
+        {
+          label: 'TFSA',
+          data: historyPoints.map(p => p.tfsa),
+          borderColor: t0.tfsa,
+          borderWidth: 1.75,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          fill: false,
+        },
+        {
+          label: 'FHSA',
+          data: historyPoints.map(p => p.fhsa),
+          borderColor: t0.fhsa,
+          borderWidth: 1.75,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          fill: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: {
+          border: { display: false },
+          grid: { display: false },
+          ticks: {
+            color: t0.tick,
+            maxRotation: 0,
+            maxTicksLimit: 7,
+            font: { family: '"Plus Jakarta Sans", sans-serif', size: 11 },
+          },
+        },
+        y: {
+          border: { display: false },
+          grid: { color: t0.grid },
+          ticks: {
+            color: t0.tick,
+            maxTicksLimit: 5,
+            font: { family: '"Plus Jakarta Sans", sans-serif', size: 11 },
+            callback: v => '$' + Number(v).toLocaleString('en-CA'),
+          },
+        },
+      },
+      plugins: {
+        legend: {
+          position: 'top',
+          align: 'start',
+          labels: {
+            color: t0.tick,
+            boxWidth: 10,
+            boxHeight: 10,
+            usePointStyle: true,
+            pointStyle: 'circle',
+            font: { family: '"Plus Jakarta Sans", sans-serif', size: 12 },
+          },
+        },
+        tooltip: {
+          backgroundColor: t0.tooltipBg,
+          titleColor: t0.tooltipFg,
+          bodyColor: t0.tooltipFg,
+          borderColor: t0.tooltipBorder,
+          borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
+          callbacks: {
+            label: ctx => `${ctx.dataset.label}: $${Number(ctx.parsed.y).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          },
+        },
+      },
+    },
+  });
+
+  window.addEventListener('ws-theme-change', () => {
+    const t = getInvTheme();
+    portfolioChart.data.datasets[0].borderColor = t.total;
+    portfolioChart.data.datasets[0].backgroundColor = t.totalFill;
+    portfolioChart.data.datasets[1].borderColor = t.tfsa;
+    portfolioChart.data.datasets[2].borderColor = t.fhsa;
+    portfolioChart.options.scales.x.ticks.color = t.tick;
+    portfolioChart.options.scales.y.ticks.color = t.tick;
+    portfolioChart.options.scales.y.grid.color = t.grid;
+    portfolioChart.options.plugins.legend.labels.color = t.tick;
+    portfolioChart.options.plugins.tooltip.backgroundColor = t.tooltipBg;
+    portfolioChart.options.plugins.tooltip.titleColor = t.tooltipFg;
+    portfolioChart.options.plugins.tooltip.bodyColor = t.tooltipFg;
+    portfolioChart.options.plugins.tooltip.borderColor = t.tooltipBorder;
+    portfolioChart.update('none');
+  });
+</script>
+{% endif %}
+{% endblock %}

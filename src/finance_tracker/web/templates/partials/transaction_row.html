@@ -1,0 +1,90 @@
+<tr id="tx-row-{{ tx.id }}" class="hover:bg-ws-bg transition {% if tx.is_excluded %}opacity-60{% endif %}">
+  <td class="px-6 py-3.5">
+    <div class="flex items-center gap-3">
+      <span class="w-9 h-9 rounded-full bg-ws-subtle text-ws-dune text-xs font-semibold flex items-center justify-center shrink-0">
+        {{ tx.display_name[:1] | upper }}
+      </span>
+      <div class="min-w-0">
+        <div class="font-medium text-ws-ink flex flex-wrap items-center gap-1.5">
+          <span>{{ tx.display_name }}</span>
+          {% if tx.pending %}
+          <span class="px-2 py-0.5 rounded-full bg-ws-subtle text-ws-muted text-[11px] font-medium">Pending</span>
+          {% endif %}
+          {% if tx.is_excluded %}
+          <span class="px-2 py-0.5 rounded-full bg-ws-subtle text-ws-muted text-[11px] font-medium">Excluded</span>
+          {% endif %}
+        </div>
+        <p class="text-xs text-ws-faint mt-0.5 tabular">
+          {{ tx.account_name }} · {{ tx.date.strftime('%b %d, %Y') }}
+        </p>
+      </div>
+    </div>
+  </td>
+
+  <td class="px-4 py-3.5 align-middle">
+    <div class="flex items-center gap-2">
+      <details class="cat-picker relative inline-block">
+        <summary data-tone="{{ tx.category | cat_tone }}"
+                 class="cat-badge cat-badge-interactive cursor-pointer select-none whitespace-nowrap">
+          <span class="cat-dot"></span>
+          <span>{{ tx.category_label }}</span>
+          <svg class="w-3 h-3 opacity-70" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 4.5L6 7.5L9 4.5" />
+          </svg>
+        </summary>
+        <div class="absolute left-0 z-30 mt-1.5 w-80 rounded-2xl bg-ws-card border border-ws-border shadow-xl p-3.5">
+          <form hx-post="/transactions/{{ tx.id }}/category"
+                hx-target="#tx-row-{{ tx.id }}"
+                hx-swap="outerHTML"
+                class="space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-ws-muted">Choose category</span>
+              {% if tx.has_override %}
+              <span class="text-[11px] text-ws-faint">Custom</span>
+              {% endif %}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto pr-0.5">
+              {% for code, label in category_options %}
+              <button type="submit"
+                      name="category"
+                      value="{{ code }}"
+                      data-tone="{{ code | cat_tone }}"
+                      class="cat-badge cat-badge-interactive cursor-pointer {% if tx.category == code %}ring-2 ring-ws-ink/30{% endif %}">
+                <span class="cat-dot"></span>
+                <span>{{ label }}</span>
+              </button>
+              {% endfor %}
+            </div>
+
+            <div class="border-t border-ws-divider pt-2.5 space-y-2">
+              <label class="flex items-center gap-2 text-ws-dune cursor-pointer">
+                <input type="checkbox" name="is_excluded" value="true" {% if tx.is_excluded %}checked{% endif %}
+                       class="rounded border-ws-borderStrong text-ws-cta focus:ring-ws-cta/20">
+                <span>Exclude from spending</span>
+              </label>
+              <label class="flex items-center gap-2 text-ws-dune cursor-pointer">
+                <input type="checkbox" name="save_rule" value="true"
+                       class="rounded border-ws-borderStrong text-ws-cta focus:ring-ws-cta/20">
+                <span class="truncate">Always apply to {{ tx.display_name }}</span>
+              </label>
+              <button type="submit"
+                      name="category"
+                      value="{{ tx.category }}"
+                      class="w-full rounded-full bg-ws-subtle hover:bg-ws-hover text-ws-dune px-3 py-1.5 text-xs font-medium transition">
+                Apply options
+              </button>
+            </div>
+          </form>
+        </div>
+      </details>
+      {% if saved_notice %}
+      <span class="text-xs font-medium text-ws-gain">{{ saved_notice }}</span>
+      {% endif %}
+    </div>
+  </td>
+
+  <td class="px-6 py-3.5 text-right whitespace-nowrap tabular font-medium {% if tx.is_excluded %}text-ws-faint{% elif tx.amount_cents < 0 %}text-ws-gain{% else %}text-ws-ink{% endif %}">
+    {{ tx.amount_cents | cad }}
+  </td>
+</tr>

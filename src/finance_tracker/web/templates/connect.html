@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Accounts · Spend{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+  <div>
+    <h1 class="text-3xl font-semibold tracking-[-0.02em] text-ws-ink">Accounts</h1>
+    <p class="text-sm text-ws-muted mt-1">
+      Plaid environment: <span class="font-medium text-ws-dune capitalize">{{ plaid_env }}</span>
+      {% if enable_investments %}
+      <span class="text-ws-faint mx-1.5">·</span>
+      <span class="text-ws-muted">Investments enabled</span>
+      {% endif %}
+    </p>
+  </div>
+
+  {% if plaid_configured %}
+  <div class="flex items-center gap-2">
+    <button id="sync-now-btn" type="button"
+            class="rounded-full bg-ws-card hover:bg-ws-subtle border border-ws-borderStrong px-4 py-2 text-sm font-medium text-ws-dune transition disabled:opacity-50">
+      Sync now
+    </button>
+    <button id="plaid-link-btn" type="button"
+            class="rounded-full bg-ws-cta hover:bg-ws-ctaHover px-5 py-2 text-sm font-medium text-ws-ctaFg transition disabled:opacity-50">
+      Add account
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+<div id="sync-status" role="status" aria-live="polite" class="hidden mb-6 rounded-2xl border border-ws-gainBorder bg-ws-gainBg px-4 py-3 text-sm text-ws-gain"></div>
+
+{% if not plaid_configured %}
+<section class="rounded-[20px] bg-ws-card border border-ws-border p-6 sm:p-7 mb-6">
+  <h2 class="text-base font-semibold text-ws-ink">Plaid isn't connected yet</h2>
+  <p class="text-sm text-ws-muted mt-1.5">
+    Add your Plaid developer credentials to <code class="bg-ws-subtle px-1.5 py-0.5 rounded text-xs text-ws-dune">.env</code> and restart the server to link Wealthsimple.
+  </p>
+  <pre class="mt-4 rounded-2xl bg-ws-code border border-ws-divider p-4 text-xs text-ws-dune overflow-x-auto leading-relaxed">PLAID_CLIENT_ID=your_client_id
+PLAID_SECRET=your_sandbox_or_production_secret
+PLAID_ENV=sandbox</pre>
+</section>
+{% endif %}
+
+{% if not items %}
+<section class="rounded-[20px] bg-ws-card border border-ws-border p-12 text-center mb-6">
+  <p class="text-base font-medium text-ws-ink">No institutions linked yet</p>
+  <p class="text-sm text-ws-muted mt-1.5">Add your Wealthsimple account once Plaid credentials are set.</p>
+</section>
+{% else %}
+<div class="space-y-4 mb-8">
+  {% for item in items %}
+  <section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden">
+    <div class="px-6 py-4 border-b border-ws-divider flex items-center justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-ws-ink">{{ item.institution_name }}</h2>
+        <p class="text-xs text-ws-faint mt-0.5 tabular">
+          Last synced {{ item.last_synced_at.strftime('%b %d, %Y at %H:%M UTC') if item.last_synced_at else 'never' }}
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="px-2.5 py-1 rounded-full text-xs font-medium {% if item.status == 'active' %}bg-ws-gainBg text-ws-gain{% elif item.status == 'demo' %}bg-ws-subtle text-ws-muted{% else %}bg-ws-lossBg text-ws-loss{% endif %} capitalize">
+          {{ item.status }}
+        </span>
+        <button type="button"
+                aria-label="Remove {{ item.institution_name }}"
+                data-remove-item-id="{{ item.id }}"
+                data-remove-item-name="{{ item.institution_name }}"
+                class="remove-item-btn rounded-full border border-ws-border hover:border-ws-borderStrong hover:bg-ws-subtle px-3 py-1 text-xs font-medium text-ws-muted hover:text-ws-ink transition disabled:opacity-50">
+          Remove
+        </button>
+      </div>
+    </div>
+    {% if not item.accounts %}
+    <div class="px-6 py-6 text-sm text-ws-muted">No accounts synced yet for this institution. Click “Sync now” to retry.</div>
+    {% else %}
+    <div class="divide-y divide-ws-divider">
+      {% for acct in item.accounts %}
+      <div class="px-6 py-4 flex items-center justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-ws-ink">
+            {{ acct.name }}{% if acct.mask %} <span class="text-ws-faint font-normal tabular ml-1">•••• {{ acct.mask }}</span>{% endif %}
+          </p>
+          <p class="text-xs text-ws-faint mt-0.5 capitalize">{{ acct.subtype or acct.type }}</p>
+        </div>
+        <span class="text-base font-semibold text-ws-ink tabular">{{ acct.current_balance_cents | cad(acct.currency) }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Auto-categorization rules -->
+<section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden">
+  <div class="px-6 py-4 border-b border-ws-divider">
+    <h2 class="text-base font-semibold text-ws-ink">Category rules</h2>
+  </div>
+  {% if not rules %}
+  <div class="px-6 py-8 text-sm text-ws-muted">
+    No custom rules yet. Open any category badge on the <a href="/transactions" class="underline underline-offset-4 text-ws-ink">Activity</a> page and check “Always apply to this merchant”.
+  </div>
+  {% else %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead>
+        <tr class="border-b border-ws-divider text-xs font-medium text-ws-faint">
+          <th scope="col" class="px-6 py-3 font-medium">Merchant</th>
+          <th scope="col" class="px-4 py-3 font-medium">Category</th>
+          <th scope="col" class="px-6 py-3 font-medium text-right">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-ws-divider">
+        {% for rule in rules %}
+        <tr>
+          <td class="px-6 py-3.5 font-medium text-ws-ink">{{ rule.match_pattern }}</td>
+          <td class="px-4 py-3.5">
+            <span class="cat-badge" data-tone="{{ rule.target_category | cat_tone }}">
+              <span class="cat-dot"></span>
+              <span>{{ rule.target_category | cat_label }}</span>
+            </span>
+          </td>
+          <td class="px-6 py-3.5 text-right text-xs text-ws-muted">{{ 'Excluded' if rule.mark_excluded else 'Included' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const statusEl = document.getElementById('sync-status');
+  function showStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.className = isError
+      ? 'mb-6 rounded-2xl border border-ws-lossBorder bg-ws-lossBg px-4 py-3 text-sm text-ws-loss'
+      : 'mb-6 rounded-2xl border border-ws-gainBorder bg-ws-gainBg px-4 py-3 text-sm text-ws-gain';
+  }
+
+  async function parseJsonSafe(res) {
+    const text = await res.text();
+    try {
+      return text ? JSON.parse(text) : {};
+    } catch {
+      return { detail: text || `Request failed (${res.status})` };
+    }
+  }
+
+  document.querySelectorAll('.remove-item-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.removeItemId;
+      const name = btn.dataset.removeItemName;
+      if (!window.confirm(`Remove "${name}" and its synced accounts/transactions from this app?`)) {
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/plaid/items/${id}`, { method: 'DELETE' });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          showStatus(data.detail || 'Could not remove institution', true);
+          return;
+        }
+        showStatus(`Removed ${data.institution_name}.`);
+        setTimeout(() => window.location.reload(), 500);
+      } catch {
+        showStatus('Network error while removing institution.', true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+</script>
+{% if plaid_configured %}
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script>
+  const syncBtn = document.getElementById('sync-now-btn');
+  syncBtn?.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    showStatus('Syncing transactions...');
+    try {
+      const res = await fetch('/api/plaid/sync', { method: 'POST' });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) {
+        showStatus(data.detail || 'Sync failed', true);
+        return;
+      }
+      const holdingsNote = data.holdings_synced ? `, ${data.holdings_synced} holding(s)` : '';
+      showStatus(`Synced ${data.items_synced} account(s): ${data.added} added, ${data.modified} updated, ${data.removed} removed${holdingsNote}.`);
+      setTimeout(() => window.location.reload(), 900);
+    } catch {
+      showStatus('Network error while syncing transactions.', true);
+    } finally {
+      syncBtn.disabled = false;
+    }
+  });
+
+  const linkBtn = document.getElementById('plaid-link-btn');
+  linkBtn?.addEventListener('click', async () => {
+    if (typeof Plaid === 'undefined') {
+      showStatus('Plaid Link script failed to load. Check your network or ad-blocker.', true);
+      return;
+    }
+    linkBtn.disabled = true;
+    try {
+      const tokenRes = await fetch('/api/plaid/link-token', { method: 'POST' });
+      const tokenData = await parseJsonSafe(tokenRes);
+      if (!tokenRes.ok) {
+        showStatus(tokenData.detail || 'Failed to create Plaid Link token', true);
+        return;
+      }
+      const handler = Plaid.create({
+        token: tokenData.link_token,
+        onSuccess: async (publicToken, metadata) => {
+          showStatus('Connecting account and importing transactions...');
+          try {
+            const exRes = await fetch('/api/plaid/exchange', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                public_token: publicToken,
+                institution_id: metadata?.institution?.institution_id || null,
+                institution_name: metadata?.institution?.name || 'Wealthsimple',
+              }),
+            });
+            const exData = await parseJsonSafe(exRes);
+            if (!exRes.ok) {
+              showStatus(exData.detail || 'Could not link account', true);
+              return;
+            }
+            if (exData.sync_warning) {
+              showStatus(`Connected ${exData.institution_name}, but initial sync warned: ${exData.sync_warning}`, true);
+            } else {
+              showStatus(`Connected ${exData.institution_name} (${exData.sync.added} transactions imported).`);
+            }
+            setTimeout(() => window.location.reload(), 900);
+          } catch {
+            showStatus('Network error while finalizing account link.', true);
+          }
+        },
+        onExit: (err) => {
+          if (err) {
+            const reason = err.display_message || err.error_code || 'cancelled';
+            showStatus(`Connection cancelled: ${reason}`, true);
+          }
+        },
+      });
+      handler.open();
+    } catch {
+      showStatus('Network error while starting Plaid Link.', true);
+    } finally {
+      linkBtn.disabled = false;
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

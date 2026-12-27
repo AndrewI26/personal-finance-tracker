@@ -1,0 +1,18 @@
+services:
+  finance-tracker:
+    build: .
+    container_name: personal-finance-tracker
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////app/data/finance.db
+    ports:
+      # Bind to localhost only so Caddy (with auth) or Tailscale controls access.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data

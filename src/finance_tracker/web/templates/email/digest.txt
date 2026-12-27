@@ -1,0 +1,33 @@
+{{ subject }}
+========================================================================
+Period: {{ report.period_start.isoformat() }} to {{ report.period_end.isoformat() }}
+Total Spend: {{ report.total_spend_cents | cad }}
+vs. Last Period: {{ report.delta_cents | cad(signed=True) }}{% if report.delta_pct is not none %} ({{ '+' if report.delta_pct > 0 else '' }}{{ report.delta_pct }}%){% endif %} (prior: {{ report.previous_spend_cents | cad }})
+vs. 3-Month Avg: {{ report.delta_vs_3m_cents | cad(signed=True) }} (avg: {{ report.avg_3m_spend_cents | cad }})
+Income Earned: {{ report.income_cents | cad }} (prior: {{ report.previous_income_cents | cad }}, 3M avg: {{ report.income_avg_3m_cents | cad }})
+Net Cash Flow: {{ report.net_cash_flow_cents | cad(signed=True) }}
+Daily Avg Spend: {{ report.daily_average_cents | cad }} ({{ report.transaction_count }} transactions)
+
+SPENDING BY CATEGORY
+--------------------
+{% if report.categories %}{% for cat in report.categories %}- {{ cat.label }}: {{ cat.amount_cents | cad }} ({{ cat.share_pct }}%, {{ cat.transaction_count }} tx | vs last: {{ cat.delta_cents | cad(signed=True) }} | vs 3M avg {{ cat.avg_3m_amount_cents | cad }}: {{ cat.delta_vs_3m_cents | cad(signed=True) }})
+{% endfor %}{% else %}No spending recorded in this period.
+{% endif %}{% if report.top_transactions %}
+LARGEST PURCHASES
+-----------------
+{% for tx in report.top_transactions %}- {{ tx.date.isoformat() }} | {{ tx.display_name }} ({{ tx.category_label }}): {{ tx.amount_cents | cad }}
+{% endfor %}{% endif %}{% if portfolio.has_accounts %}
+TFSA & FHSA PORTFOLIO
+---------------------
+Total Value: {{ portfolio.total_market_value_cents | cad }} (Book: {{ portfolio.total_cost_basis_cents | cad }}, Return: {{ portfolio.total_unrealized_gain_cents | cad(signed=True) }}{% if portfolio.total_unrealized_gain_pct is not none %} / {{ '+' if portfolio.total_unrealized_gain_pct > 0 else '' }}{{ portfolio.total_unrealized_gain_pct }}%{% endif %})
+{% if portfolio.combined_periods %}
+Performance:
+{% for p in portfolio.combined_periods %}- {{ p.label }} ({{ p.start_date.isoformat() }} -> {{ p.end_date.isoformat() }}): {{ p.change_cents | cad(signed=True) }}{% if p.change_pct is not none %} ({{ '+' if p.change_pct > 0 else '' }}{{ p.change_pct }}%){% endif %} | market gain: {{ p.market_gain_cents | cad(signed=True) }}
+{% endfor %}{% endif %}{% if portfolio.accounts %}
+Holdings:
+{% for acct in portfolio.accounts %}[{{ acct.account_type }} - {{ acct.account_name }}: {{ acct.market_value_cents | cad }}]
+{% if acct.holdings %}{% for h in acct.holdings %}  - {{ h.ticker or h.name }} ({{ h.quantity }} units): {{ h.market_value_cents | cad(h.currency) }}{% if h.gain_cents is not none %} | return: {{ h.gain_cents | cad(h.currency, signed=True) }}{% if h.gain_pct is not none %} ({{ '+' if h.gain_pct > 0 else '' }}{{ h.gain_pct }}%){% endif %}{% endif %}
+{% endfor %}{% else %}  (No holdings synced yet)
+{% endif %}{% endfor %}{% endif %}View investments: {{ investments_url }}
+{% endif %}
+View full report: {{ dashboard_url }}

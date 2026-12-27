@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F7F6F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;color:#1F1E1D;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F6F2;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E8E5DE;">
+          <!-- Editorial Header -->
+          <tr>
+            <td style="padding:32px 32px 24px 32px;border-bottom:1px solid #F0EDE6;">
+              <div style="font-size:13px;font-weight:600;color:#1F1E1D;letter-spacing:-0.02em;">Spend</div>
+              <div style="font-size:13px;color:#6E6B65;margin-top:18px;">
+                Bi-weekly summary · {{ report.period_start.strftime('%b %d') }} – {{ report.period_end.strftime('%b %d, %Y') }}
+              </div>
+              <div style="font-size:36px;font-weight:600;letter-spacing:-0.03em;color:#1F1E1D;margin-top:6px;font-variant-numeric:tabular-nums;">
+                {{ report.total_spend_cents | cad }}
+              </div>
+              <div style="font-size:13px;margin-top:8px;font-variant-numeric:tabular-nums;">
+                <span style="font-weight:500;color:{% if report.delta_cents > 0 %}#A63A2B{% elif report.delta_cents < 0 %}#1B6B4A{% else %}#6E6B65{% endif %};">
+                  {{ report.delta_cents | cad(signed=True) }}{% if report.delta_pct is not none %} ({{ '+' if report.delta_pct > 0 else '' }}{{ report.delta_pct }}%){% endif %}
+                </span>
+                <span style="color:#9C9891;"> vs. last period ({{ report.previous_spend_cents | cad }})</span>
+              </div>
+              {% if report.avg_3m_spend_cents > 0 %}
+              <div style="font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums;color:#6E6B65;">
+                3-month avg: <strong style="font-weight:500;color:#1F1E1D;">{{ report.avg_3m_spend_cents | cad }}</strong>
+                (<span style="color:{% if report.delta_vs_3m_cents > 0 %}#A63A2B{% elif report.delta_vs_3m_cents < 0 %}#1B6B4A{% else %}#6E6B65{% endif %};">{{ report.delta_vs_3m_cents | cad(signed=True) }}</span>)
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+
+          <!-- Income / Net Cash Flow / Daily Avg -->
+          <tr>
+            <td style="padding:20px 32px;border-bottom:1px solid #F0EDE6;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="34%" style="vertical-align:top;padding-right:10px;">
+                    <div style="font-size:12px;color:#6E6B65;">Income earned</div>
+                    <div style="font-size:17px;font-weight:600;color:#1B6B4A;margin-top:2px;font-variant-numeric:tabular-nums;">{{ report.income_cents | cad }}</div>
+                    <div style="font-size:11px;color:#9C9891;margin-top:2px;font-variant-numeric:tabular-nums;">
+                      {% if report.income_avg_3m_cents > 0 %}3M avg {{ report.income_avg_3m_cents | cad }}{% else %}Prior {{ report.previous_income_cents | cad }}{% endif %}
+                    </div>
+                  </td>
+                  <td width="33%" style="vertical-align:top;padding-right:10px;">
+                    <div style="font-size:12px;color:#6E6B65;">Net cash flow</div>
+                    <div style="font-size:17px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;color:{% if report.net_cash_flow_cents > 0 %}#1B6B4A{% elif report.net_cash_flow_cents < 0 %}#A63A2B{% else %}#1F1E1D{% endif %};">
+                      {{ report.net_cash_flow_cents | cad(signed=True) }}
+                    </div>
+                    <div style="font-size:11px;color:#9C9891;margin-top:2px;">Income minus spend</div>
+                  </td>
+                  <td width="33%" style="vertical-align:top;">
+                    <div style="font-size:12px;color:#6E6B65;">Daily avg spend</div>
+                    <div style="font-size:17px;font-weight:600;color:#1F1E1D;margin-top:2px;font-variant-numeric:tabular-nums;">{{ report.daily_average_cents | cad }}</div>
+                    <div style="font-size:11px;color:#9C9891;margin-top:2px;">{{ report.transaction_count }} transactions</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Spending by Category: vs Last & vs 3M Avg -->
+          <tr>
+            <td style="padding:24px 32px;{% if report.top_transactions or portfolio.has_accounts %}border-bottom:1px solid #F0EDE6;{% endif %}">
+              <h2 style="font-size:14px;font-weight:600;color:#1F1E1D;margin:0 0 14px 0;">Spending by category</h2>
+              {% if not report.categories %}
+              <p style="font-size:13px;color:#6E6B65;margin:0;">No spending recorded in this period.</p>
+              {% else %}
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:12px;">
+                <thead>
+                  <tr style="border-bottom:1px solid #E8E5DE;color:#9C9891;text-align:left;font-size:11px;">
+                    <th style="padding:0 6px 8px 0;font-weight:500;">Category</th>
+                    <th style="padding:0 6px 8px 6px;text-align:right;font-weight:500;">Spent</th>
+                    <th style="padding:0 6px 8px 6px;text-align:right;font-weight:500;">vs. last</th>
+                    <th style="padding:0 0 8px 6px;text-align:right;font-weight:500;">vs. 3M avg</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for cat in report.categories %}
+                  <tr style="border-bottom:1px solid #F4F2ED;">
+                    <td style="padding:10px 6px 10px 0;color:#1F1E1D;font-weight:500;vertical-align:top;">
+                      {{ cat.label }}
+                      <div style="font-size:11px;color:#9C9891;font-weight:400;">{{ cat.transaction_count }} tx · {{ cat.share_pct }}%</div>
+                    </td>
+                    <td style="padding:10px 6px;text-align:right;color:#1F1E1D;font-weight:600;font-variant-numeric:tabular-nums;vertical-align:top;">
+                      {{ cat.amount_cents | cad }}
+                    </td>
+                    <td style="padding:10px 6px;text-align:right;font-variant-numeric:tabular-nums;vertical-align:top;">
+                      <div style="color:{% if cat.delta_cents > 0 %}#A63A2B{% elif cat.delta_cents < 0 %}#1B6B4A{% else %}#9C9891{% endif %};">
+                        {{ cat.delta_cents | cad(signed=True) }}
+                      </div>
+                      <div style="font-size:11px;color:#9C9891;">{{ cat.previous_amount_cents | cad }}</div>
+                    </td>
+                    <td style="padding:10px 0 10px 6px;text-align:right;font-variant-numeric:tabular-nums;vertical-align:top;">
+                      <div style="color:{% if cat.delta_vs_3m_cents > 0 %}#A63A2B{% elif cat.delta_vs_3m_cents < 0 %}#1B6B4A{% else %}#9C9891{% endif %};">
+                        {{ cat.delta_vs_3m_cents | cad(signed=True) }}
+                      </div>
+                      <div style="font-size:11px;color:#9C9891;">avg {{ cat.avg_3m_amount_cents | cad }}</div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% endif %}
+            </td>
+          </tr>
+
+          <!-- Largest Purchases -->
+          {% if report.top_transactions %}
+          <tr>
+            <td style="padding:24px 32px;{% if portfolio.has_accounts %}border-bottom:1px solid #F0EDE6;{% endif %}">
+              <h2 style="font-size:14px;font-weight:600;color:#1F1E1D;margin:0 0 12px 0;">Largest purchases</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;">
+                {% for tx in report.top_transactions %}
+                <tr style="border-bottom:1px solid #F4F2ED;">
+                  <td style="padding:9px 0;">
+                    <div style="font-weight:500;color:#1F1E1D;">{{ tx.display_name }}</div>
+                    <div style="font-size:11px;color:#9C9891;margin-top:1px;">{{ tx.date.strftime('%b %d') }} · {{ tx.category_label }} · {{ tx.account_name }}</div>
+                  </td>
+                  <td style="padding:9px 0;text-align:right;font-weight:500;color:#1F1E1D;font-variant-numeric:tabular-nums;">{{ tx.amount_cents | cad }}</td>
+                </tr>
+                {% endfor %}
+              </table>
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- TFSA & FHSA Investments Section -->
+          {% if portfolio.has_accounts %}
+          <tr>
+            <td style="padding:28px 32px 24px 32px;">
+              <div style="font-size:12px;color:#6E6B65;">TFSA &amp; FHSA portfolio</div>
+              <div style="font-size:28px;font-weight:600;letter-spacing:-0.03em;color:#1F1E1D;margin-top:4px;font-variant-numeric:tabular-nums;">
+                {{ portfolio.total_market_value_cents | cad }}
+              </div>
+              <div style="font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums;">
+                <span style="font-weight:500;color:{% if portfolio.total_unrealized_gain_cents > 0 %}#1B6B4A{% elif portfolio.total_unrealized_gain_cents < 0 %}#A63A2B{% else %}#6E6B65{% endif %};">
+                  {{ portfolio.total_unrealized_gain_cents | cad(signed=True) }}{% if portfolio.total_unrealized_gain_pct is not none %} ({{ '+' if portfolio.total_unrealized_gain_pct > 0 else '' }}{{ portfolio.total_unrealized_gain_pct }}%){% endif %}
+                </span>
+                <span style="color:#9C9891;"> all-time return · book value {{ portfolio.total_cost_basis_cents | cad }}</span>
+              </div>
+
+              {% if chart_img_src %}
+              <div style="margin-top:18px;">
+                <img src="{{ chart_img_src }}"
+                     alt="TFSA and FHSA asset history"
+                     width="536"
+                     style="width:100%;max-width:536px;height:auto;display:block;border-radius:12px;border:1px solid #ECE9E2;">
+              </div>
+              {% endif %}
+
+              <!-- Combined Performance Across Timeframes -->
+              {% if portfolio.combined_periods %}
+              <div style="margin-top:22px;">
+                <h3 style="font-size:13px;font-weight:600;color:#1F1E1D;margin:0 0 10px 0;">Performance across timeframes</h3>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:12px;">
+                  <thead>
+                    <tr style="border-bottom:1px solid #E8E5DE;color:#9C9891;text-align:left;font-size:11px;">
+                      <th style="padding:0 6px 8px 0;font-weight:500;">Period</th>
+                      <th style="padding:0 6px 8px 6px;text-align:right;font-weight:500;">Change</th>
+                      <th style="padding:0 6px 8px 6px;text-align:right;font-weight:500;">Return</th>
+                      <th style="padding:0 0 8px 6px;text-align:right;font-weight:500;">Market gain</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for p in portfolio.combined_periods %}
+                    <tr style="border-bottom:1px solid #F4F2ED;">
+                      <td style="padding:8px 6px 8px 0;color:#1F1E1D;font-weight:500;">
+                        {{ p.label }}
+                        <span style="color:#9C9891;font-weight:400;font-size:11px;"> · {{ p.start_date.strftime('%b %d') }}</span>
+                      </td>
+                      <td style="padding:8px 6px;text-align:right;font-variant-numeric:tabular-nums;color:{% if p.change_cents > 0 %}#1B6B4A{% elif p.change_cents < 0 %}#A63A2B{% else %}#6E6B65{% endif %};">
+                        {{ p.change_cents | cad(signed=True) }}
+                      </td>
+                      <td style="padding:8px 6px;text-align:right;font-variant-numeric:tabular-nums;color:{% if p.change_pct is not none and p.change_pct > 0 %}#1B6B4A{% elif p.change_pct is not none and p.change_pct < 0 %}#A63A2B{% else %}#9C9891{% endif %};">
+                        {% if p.change_pct is not none %}{{ '+' if p.change_pct > 0 else '' }}{{ p.change_pct }}%{% else %}—{% endif %}
+                      </td>
+                      <td style="padding:8px 0 8px 6px;text-align:right;font-variant-numeric:tabular-nums;color:{% if p.market_gain_cents > 0 %}#1B6B4A{% elif p.market_gain_cents < 0 %}#A63A2B{% else %}#9C9891{% endif %};">
+                        {{ p.market_gain_cents | cad(signed=True) }}
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+
+              <!-- Per-Account TFSA & FHSA Holdings -->
+              {% for acct in portfolio.accounts %}
+              <div style="margin-top:20px;border:1px solid #ECE9E2;border-radius:12px;overflow:hidden;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FBFBF9;border-bottom:1px solid #ECE9E2;">
+                  <tr>
+                    <td style="padding:12px 16px;">
+                      <div style="font-size:13px;font-weight:600;color:#1F1E1D;">{{ acct.account_type }} · {{ acct.account_name }}</div>
+                      <div style="font-size:11px;color:#6E6B65;margin-top:2px;font-variant-numeric:tabular-nums;">
+                        Period: <span style="color:{% if acct.period_change_cents > 0 %}#1B6B4A{% elif acct.period_change_cents < 0 %}#A63A2B{% else %}#6E6B65{% endif %};">{{ acct.period_change_cents | cad(signed=True) }}</span>
+                        · Unrealized: <span style="color:{% if acct.unrealized_gain_cents > 0 %}#1B6B4A{% elif acct.unrealized_gain_cents < 0 %}#A63A2B{% else %}#6E6B65{% endif %};">{{ acct.unrealized_gain_cents | cad(signed=True) }}{% if acct.unrealized_gain_pct is not none %} ({{ '+' if acct.unrealized_gain_pct > 0 else '' }}{{ acct.unrealized_gain_pct }}%){% endif %}</span>
+                      </div>
+                    </td>
+                    <td style="padding:12px 16px;text-align:right;font-size:15px;font-weight:600;color:#1F1E1D;font-variant-numeric:tabular-nums;">
+                      {{ acct.market_value_cents | cad }}
+                    </td>
+                  </tr>
+                </table>
+                {% if acct.holdings %}
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:12px;">
+                  {% for h in acct.holdings %}
+                  <tr style="border-bottom:1px solid #F4F2ED;">
+                    <td style="padding:10px 16px;">
+                      <div style="font-weight:600;color:#1F1E1D;">
+                        {{ h.ticker or h.name }}
+                        {% if h.ticker %}<span style="font-weight:400;color:#9C9891;"> · {{ h.name }}</span>{% endif %}
+                      </div>
+                      <div style="font-size:11px;color:#9C9891;margin-top:1px;font-variant-numeric:tabular-nums;">
+                        {{ h.quantity }} units{% if h.cost_basis_cents is not none %} · book {{ h.cost_basis_cents | cad(h.currency) }}{% endif %}
+                      </div>
+                    </td>
+                    <td style="padding:10px 16px;text-align:right;font-variant-numeric:tabular-nums;vertical-align:top;">
+                      <div style="font-weight:600;color:#1F1E1D;">{{ h.market_value_cents | cad(h.currency) }}</div>
+                      {% if h.gain_cents is not none %}
+                      <div style="font-size:11px;color:{% if h.gain_cents > 0 %}#1B6B4A{% elif h.gain_cents < 0 %}#A63A2B{% else %}#9C9891{% endif %};">
+                        {{ h.gain_cents | cad(h.currency, signed=True) }}{% if h.gain_pct is not none %} ({{ '+' if h.gain_pct > 0 else '' }}{{ h.gain_pct }}%){% endif %}
+                      </div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </table>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- CTA -->
+          <tr>
+            <td style="padding:8px 32px 32px 32px;">
+              <a href="{{ dashboard_url }}" style="display:inline-block;background-color:#32302F;color:#FFFFFF;text-decoration:none;font-weight:500;font-size:13px;padding:11px 22px;border-radius:9999px;margin-right:8px;margin-bottom:8px;">
+                Open spending report
+              </a>
+              {% if portfolio.has_accounts %}
+              <a href="{{ investments_url }}" style="display:inline-block;background-color:#F4F2ED;color:#32302F;text-decoration:none;font-weight:500;font-size:13px;padding:11px 20px;border-radius:9999px;margin-bottom:8px;">
+                View investments
+              </a>
+              {% endif %}
+              <p style="font-size:11px;color:#6E6B65;margin:16px 0 0 0;">
+                Internal transfers and credit card payments are excluded automatically.{% if portfolio.has_accounts %} Historical asset values combine synced holdings, trade history, and daily closing prices.{% endif %}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

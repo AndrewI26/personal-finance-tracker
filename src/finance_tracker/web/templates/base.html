@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-ws-bg text-ws-ink">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Spend{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ws-theme');
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --ws-bg: #FBFBF9;
+      --ws-header: rgba(251, 251, 249, 0.88);
+      --ws-card: #FFFFFF;
+      --ws-subtle: #F4F2ED;
+      --ws-hover: #EAE7DF;
+      --ws-code: #F7F6F2;
+      --ws-border: #E8E5DE;
+      --ws-border-strong: #DDD9D0;
+      --ws-divider: #F0EDE6;
+      --ws-ink: #1F1E1D;
+      --ws-dune: #32302F;
+      --ws-muted: #66635D;
+      --ws-faint: #6E6B65;
+      --ws-cta: #32302F;
+      --ws-cta-hover: #1F1E1D;
+      --ws-cta-fg: #FFFFFF;
+      --ws-gain: #1B6B4A;
+      --ws-gain-bg: #EAF3EE;
+      --ws-gain-border: #D7E8DF;
+      --ws-loss: #A63A2B;
+      --ws-loss-bg: #FBECE9;
+      --ws-loss-border: #F2D5CF;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --ws-bg: #121211;
+      --ws-header: rgba(18, 18, 17, 0.88);
+      --ws-card: #1B1A19;
+      --ws-subtle: #252422;
+      --ws-hover: #302E2B;
+      --ws-code: #161514;
+      --ws-border: #2D2B28;
+      --ws-border-strong: #3B3935;
+      --ws-divider: #242320;
+      --ws-ink: #F5F3EE;
+      --ws-dune: #E2DFD7;
+      --ws-muted: #A39F96;
+      --ws-faint: #969188;
+      --ws-cta: #F5F3EE;
+      --ws-cta-hover: #FFFFFF;
+      --ws-cta-fg: #121211;
+      --ws-gain: #5CC99B;
+      --ws-gain-bg: #162921;
+      --ws-gain-border: #214033;
+      --ws-loss: #E57B6B;
+      --ws-loss-bg: #2C1917;
+      --ws-loss-border: #472622;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    .htmx-indicator { opacity: 0; transition: opacity 150ms ease; }
+    .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+    .icon-sun { display: none; }
+    html.dark .icon-moon { display: none; }
+    html.dark .icon-sun { display: block; }
+
+    /* Category badge palette (soft editorial tints in light, muted jewel tones in dark) */
+    .cat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      border-radius: 9999px;
+      padding: 0.25rem 0.6875rem;
+      font-size: 0.75rem;
+      line-height: 1.1rem;
+      font-weight: 500;
+      background-color: var(--badge-bg);
+      color: var(--badge-fg);
+      border: 1px solid var(--badge-border);
+      transition: filter 120ms ease, transform 120ms ease;
+    }
+    .cat-badge-interactive:hover { filter: brightness(0.95); }
+    html.dark .cat-badge-interactive:hover { filter: brightness(1.14); }
+    .cat-dot {
+      display: inline-block;
+      width: 0.4375rem;
+      height: 0.4375rem;
+      border-radius: 9999px;
+      background-color: var(--badge-dot);
+      flex-shrink: 0;
+    }
+
+    [data-tone="emerald"] { --badge-bg: #E7F5EE; --badge-fg: #145C3B; --badge-border: #C5E8D5; --badge-dot: #1F9D68; }
+    [data-tone="amber"]   { --badge-bg: #FDF3DF; --badge-fg: #855206; --badge-border: #F5DCA4; --badge-dot: #D98A12; }
+    [data-tone="sky"]     { --badge-bg: #E6F3FC; --badge-fg: #0D5580; --badge-border: #C2E1F7; --badge-dot: #1A88C9; }
+    [data-tone="indigo"]  { --badge-bg: #ECEFFE; --badge-fg: #343C91; --badge-border: #CED5FA; --badge-dot: #5561D6; }
+    [data-tone="teal"]    { --badge-bg: #E5F6F5; --badge-fg: #115B57; --badge-border: #BFE7E4; --badge-dot: #1D9B93; }
+    [data-tone="rose"]    { --badge-bg: #FCEBF0; --badge-fg: #8A2143; --badge-border: #F5C9D7; --badge-dot: #D64572; }
+    [data-tone="violet"]  { --badge-bg: #F1ECFE; --badge-fg: #52309C; --badge-border: #DCD0FA; --badge-dot: #7E55D9; }
+    [data-tone="purple"]  { --badge-bg: #F7ECFC; --badge-fg: #6E238C; --badge-border: #E8CCF5; --badge-dot: #A543CC; }
+    [data-tone="pink"]    { --badge-bg: #FDECF6; --badge-fg: #8A2262; --badge-border: #F6CAE5; --badge-dot: #D4479B; }
+    [data-tone="red"]     { --badge-bg: #FDECEB; --badge-fg: #8E2921; --badge-border: #F6C8C4; --badge-dot: #D14B3F; }
+    [data-tone="cyan"]    { --badge-bg: #E5F7FA; --badge-fg: #0D5C6B; --badge-border: #BCE7EE; --badge-dot: #189CB2; }
+    [data-tone="blue"]    { --badge-bg: #EAF0FE; --badge-fg: #1D4B9E; --badge-border: #C7D7FB; --badge-dot: #3B73DA; }
+    [data-tone="orange"]  { --badge-bg: #FEF0E6; --badge-fg: #8F420B; --badge-border: #F9D2B4; --badge-dot: #DB6F21; }
+    [data-tone="mint"]    { --badge-bg: #E5F7F0; --badge-fg: #0F5E45; --badge-border: #BEE8D7; --badge-dot: #1BA378; }
+    [data-tone="stone"]   { --badge-bg: #F1EFEA; --badge-fg: #4D4A44; --badge-border: #DFDCD4; --badge-dot: #8C877E; }
+
+    html.dark [data-tone="emerald"] { --badge-bg: #142B21; --badge-fg: #6ED9A6; --badge-border: #214A38; --badge-dot: #3DC084; }
+    html.dark [data-tone="amber"]   { --badge-bg: #2E2311; --badge-fg: #F5C36A; --badge-border: #4D3A1A; --badge-dot: #E0A23B; }
+    html.dark [data-tone="sky"]     { --badge-bg: #122635; --badge-fg: #7CC8F8; --badge-border: #1D405A; --badge-dot: #44A8E8; }
+    html.dark [data-tone="indigo"]  { --badge-bg: #1D2140; --badge-fg: #A3AEFA; --badge-border: #2F3666; --badge-dot: #7482EE; }
+    html.dark [data-tone="teal"]    { --badge-bg: #122B2A; --badge-fg: #6AD8D2; --badge-border: #1F4A48; --badge-dot: #3BBAB3; }
+    html.dark [data-tone="rose"]    { --badge-bg: #321822; --badge-fg: #F58FB0; --badge-border: #542738; --badge-dot: #E2608B; }
+    html.dark [data-tone="violet"]  { --badge-bg: #241A3B; --badge-fg: #BCA2FA; --badge-border: #3C2C63; --badge-dot: #9976EC; }
+    html.dark [data-tone="purple"]  { --badge-bg: #2B1836; --badge-fg: #D798F2; --badge-border: #472859; --badge-dot: #BC6BE0; }
+    html.dark [data-tone="pink"]    { --badge-bg: #311728; --badge-fg: #F492CE; --badge-border: #522643; --badge-dot: #E062B0; }
+    html.dark [data-tone="red"]     { --badge-bg: #331917; --badge-fg: #F4938B; --badge-border: #542825; --badge-dot: #E0665B; }
+    html.dark [data-tone="cyan"]    { --badge-bg: #112A30; --badge-fg: #6FD7E8; --badge-border: #1D4752; --badge-dot: #3BB9CF; }
+    html.dark [data-tone="blue"]    { --badge-bg: #152340; --badge-fg: #8FB4FA; --badge-border: #243A69; --badge-dot: #5A90ED; }
+    html.dark [data-tone="orange"]  { --badge-bg: #312013; --badge-fg: #F5AC75; --badge-border: #52341D; --badge-dot: #E3843F; }
+    html.dark [data-tone="mint"]    { --badge-bg: #132C24; --badge-fg: #6DE0BC; --badge-border: #204A3D; --badge-dot: #3AC296; }
+    html.dark [data-tone="stone"]   { --badge-bg: #252422; --badge-fg: #C5C1B8; --badge-border: #383632; --badge-dot: #8F8A80; }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+          },
+          colors: {
+            ws: {
+              bg: 'var(--ws-bg)',
+              card: 'var(--ws-card)',
+              subtle: 'var(--ws-subtle)',
+              hover: 'var(--ws-hover)',
+              code: 'var(--ws-code)',
+              border: 'var(--ws-border)',
+              borderStrong: 'var(--ws-border-strong)',
+              divider: 'var(--ws-divider)',
+              ink: 'var(--ws-ink)',
+              dune: 'var(--ws-dune)',
+              muted: 'var(--ws-muted)',
+              faint: 'var(--ws-faint)',
+              cta: 'var(--ws-cta)',
+              ctaHover: 'var(--ws-cta-hover)',
+              ctaFg: 'var(--ws-cta-fg)',
+              gain: 'var(--ws-gain)',
+              gainBg: 'var(--ws-gain-bg)',
+              gainBorder: 'var(--ws-gain-border)',
+              loss: 'var(--ws-loss)',
+              lossBg: 'var(--ws-loss-bg)',
+              lossBorder: 'var(--ws-loss-border)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body class="min-h-full flex flex-col bg-ws-bg text-ws-ink font-sans antialiased transition-colors duration-150">
+  <header class="sticky top-0 z-30 backdrop-blur border-b border-ws-divider" style="background-color: var(--ws-header);">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="text-lg font-semibold tracking-[-0.03em] text-ws-ink shrink-0">
+        Spend
+      </a>
+      <div class="flex items-center gap-2 min-w-0">
+        <nav aria-label="Main navigation" class="flex items-center gap-1 text-sm overflow-x-auto">
+          <a href="/" {% if nav_active == 'dashboard' %}aria-current="page"{% endif %}
+             class="px-3.5 py-1.5 rounded-full whitespace-nowrap transition {% if nav_active == 'dashboard' %}bg-ws-cta text-ws-ctaFg font-medium{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+            Overview
+          </a>
+          <a href="/transactions" {% if nav_active == 'transactions' %}aria-current="page"{% endif %}
+             class="px-3.5 py-1.5 rounded-full whitespace-nowrap transition {% if nav_active == 'transactions' %}bg-ws-cta text-ws-ctaFg font-medium{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+            Activity
+          </a>
+          <a href="/digest/preview" {% if nav_active == 'digest' %}aria-current="page"{% endif %}
+             class="px-3.5 py-1.5 rounded-full whitespace-nowrap transition {% if nav_active == 'digest' %}bg-ws-cta text-ws-ctaFg font-medium{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+            Digest
+          </a>
+          {% if enable_investments %}
+          <a href="/investments" {% if nav_active == 'investments' %}aria-current="page"{% endif %}
+             class="px-3.5 py-1.5 rounded-full whitespace-nowrap transition {% if nav_active == 'investments' %}bg-ws-cta text-ws-ctaFg font-medium{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+            Investments
+          </a>
+          {% endif %}
+          <a href="/connect" {% if nav_active == 'connect' %}aria-current="page"{% endif %}
+             class="px-3.5 py-1.5 rounded-full whitespace-nowrap transition {% if nav_active == 'connect' %}bg-ws-cta text-ws-ctaFg font-medium{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+            Accounts
+          </a>
+        </nav>
+        <button id="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle light/dark theme"
+                class="w-9 h-9 rounded-full border border-ws-border bg-ws-card hover:bg-ws-subtle text-ws-muted hover:text-ws-ink flex items-center justify-center transition shrink-0">
+          <svg class="icon-moon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <svg class="icon-sun w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-8 py-10">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="max-w-5xl w-full mx-auto px-5 sm:px-8 py-8 text-xs text-ws-faint">
+    Personal spending tracker · Wealthsimple &amp; Plaid · CAD
+  </footer>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', document.documentElement.classList.contains('dark') ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        var root = document.documentElement;
+        var next = root.classList.contains('dark') ? 'light' : 'dark';
+        root.classList.toggle('dark', next === 'dark');
+        btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+        try {
+          localStorage.setItem('ws-theme', next);
+        } catch (e) {}
+        window.dispatchEvent(new CustomEvent('ws-theme-change', { detail: { theme: next } }));
+      });
+    })();
+
+    (function () {
+      var selector = 'details.cat-picker, details.ws-popover';
+      document.addEventListener('toggle', function (event) {
+        var target = event.target;
+        if (!target || !target.matches || !target.matches(selector) || !target.open) {
+          return;
+        }
+        document.querySelectorAll(selector).forEach(function (el) {
+          if (el !== target && el.open) el.open = false;
+        });
+      }, true);
+
+      document.addEventListener('click', function (event) {
+        document.querySelectorAll(selector).forEach(function (el) {
+          if (el.open && !el.contains(event.target)) el.open = false;
+        });
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        document.querySelectorAll(selector).forEach(function (el) {
+          if (el.open) el.open = false;
+        });
+      });
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

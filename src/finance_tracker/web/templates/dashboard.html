@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}Overview · Spend{% endblock %}
+
+{% block content %}
+<!-- Top controls: account selector + timeframe pills + custom popover -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+  <div class="flex items-center gap-3">
+    {% if accounts %}
+    <form method="get" action="/" class="inline-flex">
+      <input type="hidden" name="preset" value="{{ preset }}">
+      {% if preset == 'custom' %}
+      <input type="hidden" name="start" value="{{ report.period_start.isoformat() }}">
+      <input type="hidden" name="end" value="{{ report.period_end.isoformat() }}">
+      {% endif %}
+      <select name="account_id" aria-label="Filter by account" onchange="this.form.submit()"
+              class="rounded-full bg-ws-card border border-ws-border hover:border-ws-borderStrong px-4 py-1.5 text-sm font-medium text-ws-dune focus:outline-none focus:ring-2 focus:ring-ws-cta/15 cursor-pointer">
+        <option value="">All accounts</option>
+        {% for acct in accounts %}
+        <option value="{{ acct.id }}" {% if selected_account_id == acct.id %}selected{% endif %}>{{ acct.name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% else %}
+    <span class="text-sm font-medium text-ws-muted">Spending overview</span>
+    {% endif %}
+  </div>
+
+  <div class="flex flex-wrap items-center gap-1.5">
+    {% set presets = [
+      ("14d", "14D"),
+      ("last_biweekly", "Last cycle"),
+      ("biweekly", "This cycle"),
+      ("30d", "30D"),
+      ("this_month", "This month"),
+      ("last_month", "Last month"),
+      ("ytd", "YTD"),
+    ] %}
+    {% for key, label in presets %}
+    <a href="/?preset={{ key }}{% if selected_account_id %}&account_id={{ selected_account_id }}{% endif %}"
+       class="px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition {% if preset == key %}bg-ws-cta text-ws-ctaFg{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+      {{ label }}
+    </a>
+    {% endfor %}
+
+    <details class="ws-popover relative">
+      <summary class="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer select-none whitespace-nowrap transition {% if preset == 'custom' %}bg-ws-cta text-ws-ctaFg{% else %}text-ws-muted hover:text-ws-ink hover:bg-ws-subtle{% endif %}">
+        Custom
+      </summary>
+      <form method="get" action="/"
+            class="absolute right-0 z-20 mt-2 w-72 rounded-2xl bg-ws-card border border-ws-border shadow-lg p-4 space-y-3">
+        {% if selected_account_id %}
+        <input type="hidden" name="account_id" value="{{ selected_account_id }}">
+        {% endif %}
+        <div class="text-xs font-medium text-ws-ink">Custom date range</div>
+        <div class="space-y-2">
+          <label class="block text-xs text-ws-muted">
+            From
+            <input type="date" name="start" value="{{ report.period_start.isoformat() }}" required
+                   class="mt-1 w-full rounded-xl border border-ws-border bg-ws-bg px-3 py-2 text-sm text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/15">
+          </label>
+          <label class="block text-xs text-ws-muted">
+            To
+            <input type="date" name="end" value="{{ report.period_end.isoformat() }}" required
+                   class="mt-1 w-full rounded-xl border border-ws-border bg-ws-bg px-3 py-2 text-sm text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/15">
+          </label>
+        </div>
+        <button type="submit"
+                class="w-full rounded-full bg-ws-cta hover:bg-ws-ctaHover text-ws-ctaFg px-4 py-2 text-sm font-medium transition">
+          Apply range
+        </button>
+      </form>
+    </details>
+  </div>
+</div>
+
+<!-- Hero Spending Card -->
+<section class="rounded-[20px] bg-ws-card border border-ws-border overflow-hidden mb-6">
+  <div class="px-6 sm:px-8 pt-7 pb-5">
+    <p class="text-sm text-ws-muted">
+      Total spending · {{ report.period_start.strftime('%b %d') }} – {{ report.period_end.strftime('%b %d, %Y') }}
+    </p>
+    <p class="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-ws-ink tabular mt-1.5">
+      {{ report.total_spend_cents | cad }}
+    </p>
+    <p class="text-sm mt-2 tabular">
+      <span class="font-medium {% if report.delta_cents > 0 %}text-ws-loss{% elif report.delta_cents < 0 %}text-ws-gain{% else %}text-ws-muted{% endif %}">
+        {{ report.delta_cents | cad(signed=True) }}{% if report.delta_pct is not none %} ({{ '+' if report.delta_pct > 0 else '' }}{{ report.delta_pct }}%){% endif %}
+      </span>
+      <span class="text-ws-faint">vs. {{ report.previous_start.strftime('%b %d') }} – {{ report.previous_end.strftime('%b %d') }}</span>
+    </p>
+  </div>
+
+  {% if report.categories %}
+  <div class="px-4 sm:px-8 pb-6">
+    <div class="relative h-52">
+      <canvas id="dailyChart" role="img" aria-label="Daily net spending bar chart"></canvas>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Hairline-divided secondary metrics -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-ws-divider border-t border-ws-divider">
+    <div class="px-6 sm:px-8 py-4">
+      <p class="text-xs text-ws-muted">Daily average</p>
+      <p class="text-lg font-semibold text-ws-ink tabular mt-0.5">{{ report.daily_average_cents | cad }}</p>
+    </div>
+    <div class="px-6 sm:px-8 py-4">
+      <p class="text-xs text-ws-muted">Transactions</p>
+      <p class="text-lg font-semibold text-ws-ink tabular mt-0.5">{{ report.transaction_count }}</p>
+      <p class="text-xs text-ws-faint mt-0.5">Transfers and income excluded</p>
+    </div>
+    <div class="px-6 sm:px-8 py-4">
+      <p class="text-xs text-ws-muted">Largest purchase</p>
+      {% if report.largest_expense %}
+      <p class="text-lg font-semibold text-ws-ink tabular mt-0.5">{{ report.largest_expense.amount_cents | cad }}</p>
+      <p class="text-xs text-ws-faint mt-0.5 truncate">{{ report.largest_expense.display_name }} · {{ report.largest_expense.date.strftime('%b %d') }}</p>
+      {% else %}
+      <p class="text-lg font-semibold text-ws-faint tabular mt-0.5">$0.00</p>
+      <p class="text-xs text-ws-faint mt-0.5">No purchases in this period</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% if not report.categories %}
+<section class="rounded-[20px] bg-ws-card border border-ws-border p-12 text-center">
+  <h2 class="text-lg font-semibold text-ws-ink">No spending in this period</h2>
+  <p class="text-sm text-ws-muted mt-2 max-w-md mx-auto">
+    Link your Wealthsimple account on the <a href="/connect" class="underline underline-offset-4 text-ws-ink">Accounts</a> page, or choose a wider date range above.
+  </p>
+</section>
+{% else %}
+<div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+  <!-- Categories with slim monochrome proportion bars -->
+  <section class="lg:col-span-3 rounded-[20px] bg-ws-card border border-ws-border p-6 sm:p-7">
+    <div class="flex items-center justify-between mb-5">
+      <h2 class="text-base font-semibold text-ws-ink">Categories</h2>
+      <a href="/transactions?start={{ report.period_start.isoformat() }}&end={{ report.period_end.isoformat() }}{% if selected_account_id %}&account_id={{ selected_account_id }}{% endif %}"
+         class="text-xs font-medium text-ws-muted hover:text-ws-ink transition">
+        View activity
+      </a>
+    </div>
+    <div class="space-y-5">
+      {% for cat in report.categories %}
+      <div>
+        <div class="flex items-baseline justify-between gap-4 mb-2">
+          <div class="min-w-0 flex items-center gap-2">
+            <span class="cat-dot" data-tone="{{ cat.category | cat_tone }}"></span>
+            <a href="/transactions?start={{ report.period_start.isoformat() }}&end={{ report.period_end.isoformat() }}&category={{ cat.category }}{% if selected_account_id %}&account_id={{ selected_account_id }}{% endif %}"
+               class="text-sm font-medium text-ws-ink hover:underline underline-offset-4 truncate">
+              {{ cat.label }}
+            </a>
+            <span class="text-xs text-ws-faint shrink-0">{{ cat.transaction_count }}</span>
+          </div>
+          <div class="text-right shrink-0 tabular">
+            <span class="text-sm font-medium text-ws-ink">{{ cat.amount_cents | cad }}</span>
+            {% if cat.delta_cents != 0 %}
+            <span class="text-xs ml-2 {% if cat.delta_cents > 0 %}text-ws-loss{% else %}text-ws-gain{% endif %}">
+              {{ cat.delta_cents | cad(signed=True) }}
+            </span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-ws-subtle overflow-hidden">
+          {% set bar_width = cat.share_pct if cat.share_pct > 0 else 0 %}
+          {% if bar_width > 100 %}{% set bar_width = 100 %}{% endif %}
+          <div class="h-full rounded-full" data-tone="{{ cat.category | cat_tone }}" style="width: {{ bar_width }}%; background-color: var(--badge-dot);"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Top merchants -->
+  <section class="lg:col-span-2 rounded-[20px] bg-ws-card border border-ws-border p-6 sm:p-7 h-fit">
+    <h2 class="text-base font-semibold text-ws-ink mb-5">Top merchants</h2>
+    {% if not report.top_merchants %}
+    <p class="text-sm text-ws-muted">No positive purchases in this period.</p>
+    {% else %}
+    <ul class="divide-y divide-ws-divider">
+      {% for m in report.top_merchants %}
+      <li class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-8 h-8 rounded-full bg-ws-subtle text-ws-dune text-xs font-semibold flex items-center justify-center shrink-0">
+            {{ m.merchant[:1] | upper }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-ws-ink truncate">{{ m.merchant }}</p>
+            <p class="text-xs text-ws-faint">{{ m.transaction_count }} purchase{{ 's' if m.transaction_count != 1 else '' }}</p>
+          </div>
+        </div>
+        <span class="text-sm font-medium text-ws-ink tabular shrink-0">{{ m.amount_cents | cad }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if report.categories %}
+<script>
+  const dailyPoints = [
+    {% for pt in report.daily_series %}
+    { label: {{ pt.date.strftime('%b %d') | tojson }}, value: {{ pt.amount_cents | dollars }} },
+    {% endfor %}
+  ];
+
+  function getChartTheme() {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      bar: styles.getPropertyValue('--ws-cta').trim() || '#32302F',
+      barHover: styles.getPropertyValue('--ws-cta-hover').trim() || '#1F1E1D',
+      tick: styles.getPropertyValue('--ws-faint').trim() || '#9C9891',
+      grid: styles.getPropertyValue('--ws-divider').trim() || '#F0EDE6',
+      tooltipBg: styles.getPropertyValue('--ws-ink').trim() || '#1F1E1D',
+      tooltipFg: styles.getPropertyValue('--ws-bg').trim() || '#FBFBF9',
+      tooltipBorder: styles.getPropertyValue('--ws-border').trim() || '#E8E5DE',
+    };
+  }
+
+  const initialTheme = getChartTheme();
+  const dailyChart = new Chart(document.getElementById('dailyChart'), {
+    type: 'bar',
+    data: {
+      labels: dailyPoints.map(p => p.label),
+      datasets: [{
+        data: dailyPoints.map(p => p.value),
+        backgroundColor: initialTheme.bar,
+        hoverBackgroundColor: initialTheme.barHover,
+        borderRadius: 4,
+        borderSkipped: false,
+        maxBarThickness: 22
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: {
+          border: { display: false },
+          grid: { display: false },
+          ticks: {
+            color: initialTheme.tick,
+            maxRotation: 0,
+            autoSkipPadding: 12,
+            font: { family: '"Plus Jakarta Sans", sans-serif', size: 11 }
+          }
+        },
+        y: {
+          border: { display: false },
+          grid: { color: initialTheme.grid },
+          ticks: {
+            color: initialTheme.tick,
+            maxTicksLimit: 4,
+            font: { family: '"Plus Jakarta Sans", sans-serif', size: 11 },
+            callback: v => '$' + Number(v).toLocaleString('en-CA')
+          }
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: initialTheme.tooltipBg,
+          titleColor: initialTheme.tooltipFg,
+          bodyColor: initialTheme.tooltipFg,
+          borderColor: initialTheme.tooltipBorder,
+          borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
+          displayColors: false,
+          titleFont: { family: '"Plus Jakarta Sans", sans-serif', size: 11, weight: '500' },
+          bodyFont: { family: '"Plus Jakarta Sans", sans-serif', size: 13, weight: '600' },
+          callbacks: {
+            label: ctx => '$' + Number(ctx.parsed.y).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          }
+        }
+      }
+    }
+  });
+
+  window.addEventListener('ws-theme-change', () => {
+    const t = getChartTheme();
+    dailyChart.data.datasets[0].backgroundColor = t.bar;
+    dailyChart.data.datasets[0].hoverBackgroundColor = t.barHover;
+    dailyChart.options.scales.x.ticks.color = t.tick;
+    dailyChart.options.scales.y.ticks.color = t.tick;
+    dailyChart.options.scales.y.grid.color = t.grid;
+    dailyChart.options.plugins.tooltip.backgroundColor = t.tooltipBg;
+    dailyChart.options.plugins.tooltip.titleColor = t.tooltipFg;
+    dailyChart.options.plugins.tooltip.bodyColor = t.tooltipFg;
+    dailyChart.options.plugins.tooltip.borderColor = t.tooltipBorder;
+    dailyChart.update('none');
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Activity · Spend{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-3xl font-semibold tracking-[-0.02em] text-ws-ink">Activity</h1>
+    <p class="text-sm text-ws-muted mt-1">Click any category badge to re-categorize, exclude transfers, or save a merchant rule.</p>
+  </div>
+</div>
+
+<form hx-get="/transactions"
+      hx-target="#transactions-table-wrapper"
+      hx-push-url="true"
+      hx-trigger="change from:select, change from:input[type='date'], keyup delay:300ms from:input[name='search']"
+      class="rounded-[20px] bg-ws-card border border-ws-border p-3.5 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 text-sm">
+  <input type="text" name="search" value="{{ filters.search }}" placeholder="Search merchants" aria-label="Search merchants"
+         class="lg:col-span-2 rounded-full bg-ws-bg border border-ws-border px-4 py-2 text-ws-ink placeholder-ws-faint focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+  <select name="category" aria-label="Filter by category" class="rounded-full bg-ws-bg border border-ws-border px-3.5 py-2 text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+    <option value="">All categories</option>
+    {% for code, label in category_options %}
+    <option value="{{ code }}" {% if filters.category == code %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="account_id" aria-label="Filter by account" class="rounded-full bg-ws-bg border border-ws-border px-3.5 py-2 text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+    <option value="">All accounts</option>
+    {% for acct in accounts %}
+    <option value="{{ acct.id }}" {% if filters.account_id == acct.id %}selected{% endif %}>{{ acct.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="include_excluded" aria-label="Excluded transactions visibility" class="rounded-full bg-ws-bg border border-ws-border px-3.5 py-2 text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+    <option value="true" {% if filters.include_excluded %}selected{% endif %}>All activity</option>
+    <option value="false" {% if not filters.include_excluded %}selected{% endif %}>Spending only</option>
+  </select>
+  <input type="date" name="start" value="{{ filters.start }}" aria-label="Start date"
+         class="rounded-full bg-ws-bg border border-ws-border px-3.5 py-2 text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+  <input type="date" name="end" value="{{ filters.end }}" aria-label="End date"
+         class="rounded-full bg-ws-bg border border-ws-border px-3.5 py-2 text-ws-ink focus:outline-none focus:ring-2 focus:ring-ws-cta/20">
+</form>
+
+<div id="transactions-table-wrapper">
+  {% include "partials/transactions_table.html" %}
+</div>
+{% endblock %}
